@@ -3,6 +3,7 @@ package dutkercz.hi_backend.service;
 import dutkercz.hi_backend.dto.room.RoomForCardDto;
 import dutkercz.hi_backend.dto.room.RoomResponseDto;
 import dutkercz.hi_backend.dto.room.RoomUpdateDto;
+import dutkercz.hi_backend.dto.room.RoomsHomeStatus;
 import dutkercz.hi_backend.exceptions.ResourceNotFoundException;
 import dutkercz.hi_backend.exceptions.RoomBadRequestException;
 import dutkercz.hi_backend.mapper.RoomMapper;
@@ -16,13 +17,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
-import java.time.temporal.ChronoField;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 
 @Slf4j
 @Service
@@ -32,18 +29,14 @@ public class RoomService {
     private final RoomRepository roomRepository;
     private final RoomMapper roomMapper;
 
-    public List<RoomForCardDto> getAllRooms() {
+    public RoomsHomeStatus getAllRooms() {
         List<Room> rooms = roomRepository.findAll();
-        return rooms.stream().map(r -> {
-            Stay lastStay = null;
-            if (r.getStays() != null && !r.getStays().isEmpty()) {
-                Stay possibleLast = r.getStays().getLast();
-                if (possibleLast.getStayStatus() == StayStatus.CURRENT) {
-                    lastStay = possibleLast;
-                }
-            }
-            return roomMapper.toRoomForCardDto(r, lastStay);
-        }).sorted(Comparator.comparing(RoomForCardDto::id)).toList();
+        var roomsForCard = getRoomsForCardList(rooms);
+        int totalRooms = rooms.size();
+        var availableRooms = getAvailableRooms(rooms);
+        var occupiedRooms = getOccupiedRooms(rooms);
+        var roomsWithPendingPayment = getPendingPaymentStays(roomsForCard);
+        return new RoomsHomeStatus(totalRooms, occupiedRooms, availableRooms, roomsWithPendingPayment, roomsForCard);
     }
 
     public Room getRoomById(Long id) {
@@ -89,5 +82,31 @@ public class RoomService {
             throw new RoomBadRequestException("O apartamento possui uma hospedagem ativa.");
         }
         roomRepository.delete(room);
+    }
+
+    private List<RoomForCardDto> getRoomsForCardList(List<Room> rooms) {
+        return rooms.stream().map(r -> {
+            Stay lastStay = null;
+            if (r.getStays() != null && !r.getStays().isEmpty()) {
+                Stay possibleLast = r.getStays().getLast();
+                if (possibleLast.getStayStatus() == StayStatus.CURRENT) {
+                    lastStay = possibleLast;
+                }
+            }
+            return roomMapper.toRoomForCardDto(r, lastStay);
+        }).sorted(Comparator.comparing(RoomForCardDto::id)).toList();
+    }
+
+    private long getAvailableRooms(List<Room> rooms) {
+        return rooms.stream().filter(room ->
+                                      room.getStatus().equals(RoomStatusEnum.AVAILABLE)).count();
+    }
+    private long getOccupiedRooms(List<Room> rooms) {
+        return rooms.stream().filter(room ->
+                                     room.getStatus().equals(RoomStatusEnum.OCCUPIED)).count();
+    }
+    private long getPendingPaymentStays(List<RoomForCardDto> roomsForCard) {
+        return roomsForCard.stream().filter(room ->
+                                            room.stay() != null && !room.stay().isPaid()).count();
     }
 }
