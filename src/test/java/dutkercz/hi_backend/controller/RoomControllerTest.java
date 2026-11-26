@@ -27,9 +27,10 @@ class RoomControllerTest extends DefaultAbstractContainerTest {
     void getAllRoomsReturnsSeededRooms() throws Exception {
         mockMvc.perform(get("/api/v1/rooms"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(13))
-                .andExpect(jsonPath("$[0].roomNumber").value("1"))
-                .andExpect(jsonPath("$[0].status").value("AVAILABLE"));
+                .andExpect(jsonPath("$.totalRooms").value(13))
+                .andExpect(jsonPath("$.rooms.length()").value(13))
+                .andExpect(jsonPath("$.rooms[0].roomNumber").value("1"))
+                .andExpect(jsonPath("$.rooms[0].status").value("AVAILABLE"));
     }
 
     @Test

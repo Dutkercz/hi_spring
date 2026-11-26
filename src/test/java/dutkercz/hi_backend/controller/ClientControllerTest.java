@@ -14,7 +14,6 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -62,11 +61,8 @@ class ClientControllerTest extends DefaultAbstractContainerTest {
     @Test
     @Transactional
     void findClientByUnknownCpfReturnsNotFound() throws Exception {
-        String result = mockMvc.perform(get("/api/v1/clients/{cpf}", "99999999999"))
-                       .andExpect(status().isNotFound())
-                       .andReturn()
-                       .getResponse().getContentAsString();
-        assertTrue(result.contains("Client not found with cpf "));
-
+        mockMvc.perform(get("/api/v1/clients/{cpf}", "99999999999"))
+               .andExpect(status().isNotFound())
+               .andExpect(jsonPath("$.detail").value("Cliente não encontrado"));
     }
 }

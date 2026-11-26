@@ -29,7 +29,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 
 import static dutkercz.hi_backend.factory.StayFactory.createStay;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -97,26 +96,21 @@ class StayControllerTest extends DefaultAbstractContainerTest {
     void newStayReturnsNotFoundForUnknownClient() throws Exception {
         var stayRequest = StayFactory.createStayRequest(9999L);
 
-        String result = mockMvc.perform(
-                post("/api/v1/stays")
+        mockMvc.perform(post("/api/v1/stays")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(stayJacksonTester.write(stayRequest).getJson()))
                 .andExpect(status().isNotFound())
-                .andReturn().getResponse()
-                               .getContentAsString();
-        assertTrue(result.contains("Client not found with id"));
+                .andExpect(jsonPath("$.detail").value("Cliente não encontrado"));
     }
 
     @Test
     @Transactional
     @Description("should return Not Found for unknow stay when adding a daily rate")
     void shouldReturnNotFoundWhenAddingDaily() throws Exception {
-        String result = mockMvc.perform(put("/api/v1/stays/add-daily/999999")
+        mockMvc.perform(put("/api/v1/stays/add-daily/999999")
                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isNotFound())
-                .andReturn()
-                .getResponse().getContentAsString();
-        assertTrue(result.contains("Stay with id 999999 not found"));
+                .andExpect(jsonPath("$.detail").value("Hospedagem não encontrada"));
     }
 
     @Test
@@ -135,24 +129,18 @@ class StayControllerTest extends DefaultAbstractContainerTest {
     @Transactional
     @Description("Should return not found for a invalid stay at checkout")
     void shouldReturnNotFoundWhenCheckout() throws Exception {
-        String result = mockMvc.perform(patch("/api/v1/stays/checkout/999999"))
+        mockMvc.perform(patch("/api/v1/stays/checkout/999999"))
                 .andExpect(status().isNotFound())
-                .andReturn()
-                .getResponse().getContentAsString();
-        assertTrue(result.contains("Stay with id 999999 not found"));
-
+                .andExpect(jsonPath("$.detail").value("Hospedagem não encontrada"));
     }
 
     @Test
     @Transactional
     @Description("Should return not found for a invalid stay when try to update")
     void shouldReturnNotFoundWhenUpdatingDailyRates() throws Exception {
-        String result =
-                mockMvc.perform(patch("/api/v1/stays/update-daily-rates/999999"))
-                       .andExpect(status().isNotFound())
-                       .andReturn()
-                       .getResponse().getContentAsString();
-        assertTrue(result.contains("Stay with id 999999 not found"));
+        mockMvc.perform(patch("/api/v1/stays/update-daily-rates/999999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Hospedagem não encontrada"));
     }
 
     @Test
@@ -161,13 +149,11 @@ class StayControllerTest extends DefaultAbstractContainerTest {
     void shouldReturnNotFoundWhenRefunding() throws Exception {
         var refundDto = new RefundDto(new BigDecimal("50.0"));
 
-        var result = mockMvc.perform(patch("/api/v1/stays/refund/999999")
+        mockMvc.perform(patch("/api/v1/stays/refund/999999")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(refundJacksonTester.write(refundDto).getJson()))
                 .andExpect(status().isNotFound())
-                .andReturn()
-               .getResponse().getContentAsString();
-        assertTrue(result.contains("Stay with id 999999 not found"));
+                .andExpect(jsonPath("$.detail").value("Hospedagem não encontrada"));
     }
 
     @Test

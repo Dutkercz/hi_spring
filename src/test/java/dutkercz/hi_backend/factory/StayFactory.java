@@ -8,6 +8,7 @@ import dutkercz.hi_backend.model.enums.PaymentMethod;
 import dutkercz.hi_backend.model.enums.StayStatus;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 
 
@@ -23,7 +24,10 @@ public class StayFactory {
     }
 
     public static StayRequestDto createStayRequest(Long clientId){
-        return new StayRequestDto(clientId, 1L, ConstantsFactory.CHECKIN, ConstantsFactory.CHECKOUT,
+        var checkInDate = LocalDate.now().plusDays(1);
+        var checkIn = checkInDate.atTime(13, 30);
+        var checkOut = checkInDate.plusDays(1).atTime(11, 0);
+        return new StayRequestDto(clientId, 1L, checkIn, checkOut,
                                   1, PaymentMethod.CASH, false, new ArrayList<>());
 
     }
