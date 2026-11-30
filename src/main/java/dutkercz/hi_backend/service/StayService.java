@@ -1,21 +1,16 @@
 package dutkercz.hi_backend.service;
 
 import dutkercz.hi_backend.dto.room.MonthlyOccupationDto;
-import dutkercz.hi_backend.dto.stay.RefundDto;
-import dutkercz.hi_backend.dto.stay.StayPayment;
-import dutkercz.hi_backend.dto.stay.StayRequestDto;
-import dutkercz.hi_backend.dto.stay.StayResponseDto;
+import dutkercz.hi_backend.dto.stay.*;
 import dutkercz.hi_backend.exceptions.BusinessException;
 import dutkercz.hi_backend.exceptions.PaymentException;
 import dutkercz.hi_backend.exceptions.ResourceNotFoundException;
 import dutkercz.hi_backend.mapper.StayMapper;
 import dutkercz.hi_backend.model.*;
+import dutkercz.hi_backend.model.enums.PaymentMethod;
 import dutkercz.hi_backend.model.enums.RoomStatusEnum;
 import dutkercz.hi_backend.model.enums.StayStatus;
-import dutkercz.hi_backend.repository.ClientRepository;
-import dutkercz.hi_backend.repository.DailyPriceRepository;
-import dutkercz.hi_backend.repository.RoomRepository;
-import dutkercz.hi_backend.repository.StayRepository;
+import dutkercz.hi_backend.repository.*;
 import dutkercz.hi_backend.service.utils.HelperStayCalcs;
 import dutkercz.hi_backend.service.validations.room.RoomValidations;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +24,8 @@ import java.time.LocalDateTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -41,6 +38,7 @@ public class StayService {
     private final RoomRepository roomRepository;
     private final List<RoomValidations> roomValidations;
     private final ClientRepository clientRepository;
+    private final ProductRepository productRepository;
 
     @Transactional
     public StayResponseDto newStay(StayRequestDto request) {
@@ -77,39 +75,38 @@ public class StayService {
         return stayMapper.toResponse(stay);
     }
 
+    @Transactional(readOnly = true)
+    public StayResponseDto getStay(Long id) {
+        return stayRepository.findById(id).map(stayMapper::toResponse)
+                .orElseThrow(() -> new ResourceNotFoundException("Hospedagem não encontrada"));
+    }
 
     @Transactional
     public StayResponseDto addStay(Long id) {
-        var stay = stayRepository.findById(id).orElseThrow(() ->
-                                            new ResourceNotFoundException("Hospedagem não encontrada"));
+        var stay = getStayForUpdate(id);
         stay.setCheckOut(stay.getCheckOut().plusDays(1));
-        long dailyRates = HelperStayCalcs.calcDailyRates(stay.getCheckIn(), stay.getCheckOut());
-        stay.setDailyRates(dailyRates);
-        stay.setIsPaid(false);
-        stay.setTotalPrice(stay.getDailyPrice().multiply(BigDecimal.valueOf(dailyRates)));
+        recalculateDailyRates(stay);
         return stayMapper.toResponse(stay);
     }
 
     @Transactional
     public StayResponseDto addPayment(Long id, StayPayment paymentRequest) {
-        var stay = stayRepository.findById(id).orElseThrow(() ->
-                                           new ResourceNotFoundException("Hospedagem não encontrada"));
-        if (paymentRequest.amount().compareTo(stay.getTotalPrice()) > 0) {
-            throw new PaymentException("O valor do pagamento não pode ser maior que o valor total da hospedagem");
+        var stay = getStayForUpdate(id);
+        if (paymentRequest.amount().compareTo(stay.getRemainingPrice()) > 0) {
+            throw new PaymentException("O valor do pagamento não pode ser maior que o saldo em aberto da hospedagem");
         }
         if (paymentRequest.amount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new PaymentException("O valor do pagamento deve ser maior que zero");
         }
 
-        var payment = stayMapper.toPaymentEntity(paymentRequest);
-        addPaymentAmount(stay, payment);
+        addPaymentAmount(stay, paymentRequest.method(), paymentRequest.amount());
+        stay.refreshPaidStatus();
         return stayMapper.toResponse(stay);
     }
 
     @Transactional
     public void checkout(Long id) {
-        Stay stay = stayRepository.findById(id).orElseThrow(() ->
-                                new ResourceNotFoundException("Hospedagem não encontrada"));
+        Stay stay = getStayForUpdate(id);
         Room room = stay.getRoom();
 
         long actualDailyRates = HelperStayCalcs.calcDailyRates(stay.getCheckIn(),
@@ -118,7 +115,7 @@ public class StayService {
             throw new BusinessException("O total de diárias não corresponde ao período da hospedagem");
         }
 
-        if (!stay.getIsPaid() || stay.getPaidPrice().compareTo(stay.getTotalPrice()) != 0) {
+        if (!stay.getIsPaid() || stay.getRemainingPrice().signum() != 0) {
             throw new PaymentException("A hospedagem não está totalmente paga");
         }
 
@@ -129,16 +126,9 @@ public class StayService {
 
     @Transactional
     public StayResponseDto updateDailyRates(Long id) {
-        var stay = stayRepository.findById(id).orElseThrow(() ->
-                                                   new ResourceNotFoundException("Hospedagem não encontrada"));
-        var actualCheckout =  HelperStayCalcs.adjustCheckout(LocalDateTime.now());
-        stay.setCheckOut(actualCheckout);
-        long actualDailyRates = HelperStayCalcs.calcDailyRates(stay.getCheckIn(), actualCheckout);
-        stay.setDailyRates(actualDailyRates);
-        stay.setTotalPrice(stay.getDailyPrice().multiply(BigDecimal.valueOf(actualDailyRates)));
-        if (stay.getPaidPrice().compareTo(stay.getTotalPrice()) == 0) {
-           stay.setIsPaid(true);
-        }
+        var stay = getStayForUpdate(id);
+        stay.setCheckOut(HelperStayCalcs.adjustCheckout(LocalDateTime.now()));
+        recalculateDailyRates(stay);
         return stayMapper.toResponse(stay);
     }
 
@@ -156,15 +146,49 @@ public class StayService {
 
     @Transactional
     public StayResponseDto refundStayAmount(Long id, RefundDto refundDto) {
-        var stay = stayRepository.findById(id).orElseThrow(() ->
-                               new ResourceNotFoundException("Hospedagem não encontrada"));
+        var stay = getStayForUpdate(id);
         var paidAmount = stay.getPaidPrice();
 
         if(refundDto.amount().compareTo(paidAmount) > 0){
             throw new PaymentException("O valor do estorno não pode ser maior que o valor pago");
         }
         stay.setPaidPrice(paidAmount.subtract(refundDto.amount()));
-        stay.setIsPaid(stay.getPaidPrice().compareTo(stay.getTotalPrice()) == 0);
+        stay.refreshPaidStatus();
+        return stayMapper.toResponse(stay);
+    }
+
+    @Transactional
+    public StayResponseDto addConsumption(Long id, List<StayConsumptionRequest> request) {
+        var stay = getStayForUpdate(id);
+        if (stay.getStayStatus() != StayStatus.CURRENT) {
+            throw new BusinessException("Só é possível lançar consumos em uma hospedagem ativa");
+        }
+
+        var productIds = request.stream().map(StayConsumptionRequest::productId).distinct().toList();
+        var products = productRepository.findAllByIdForUpdate(productIds).stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity()));
+        if (products.size() != productIds.size()) {
+            throw new ResourceNotFoundException("Produto não encontrado");
+        }
+
+        for (var item : request) {
+            var product = products.get(item.productId());
+            if (product.getStockQuantity() < item.quantity()) {
+                throw new BusinessException("Estoque insuficiente para o produto " + product.getProductName());
+            }
+            product.setStockQuantity(product.getStockQuantity() - item.quantity());
+
+            var consumption = new StayConsumption(product, item.quantity());
+            stay.addConsumption(consumption);
+            var amount = consumption.getTotalPrice();
+            stay.setTotalPrice(stay.getTotalPrice().add(amount));
+            if (item.paymentMethod() != null) {
+                consumption.setPayment(addPaymentAmount(stay, item.paymentMethod(), amount));
+            }
+        }
+
+        stay.refreshPaidStatus();
+        stayRepository.flush();
         return stayMapper.toResponse(stay);
     }
 
@@ -182,12 +206,23 @@ public class StayService {
         return roomStatusList;
     }
 
-    private void addPaymentAmount(Stay stay, Payment payment) {
-        stay.setPaidPrice(stay.getPaidPrice().add(payment.getAmount()));
-        stay.getPayments().add(payment);
-        if (stay.getPaidPrice().compareTo(stay.getTotalPrice()) == 0) {
-            stay.setIsPaid(true);
-        }
-        payment.setStay(stay);
+    private Payment addPaymentAmount(Stay stay, PaymentMethod method, BigDecimal amount) {
+        var payment = new Payment(null, stay, method, amount, LocalDate.now());
+        stay.addPayment(payment);
+        stay.setPaidPrice(stay.getPaidPrice().add(amount));
+        return payment;
+    }
+
+    private Stay getStayForUpdate(Long id) {
+        return stayRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Hospedagem não encontrada"));
+    }
+
+    private void recalculateDailyRates(Stay stay) {
+        long dailyRates = HelperStayCalcs.calcDailyRates(stay.getCheckIn(), stay.getCheckOut());
+        stay.setDailyRates(dailyRates);
+        stay.setTotalPrice(stay.getDailyPrice().multiply(BigDecimal.valueOf(dailyRates))
+                .add(stay.getTotalConsumption()));
+        stay.refreshPaidStatus();
     }
 }

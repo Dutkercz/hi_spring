@@ -9,21 +9,23 @@ import lombok.Setter;
 import java.math.BigDecimal;
 
 @Entity
-@Table(name = "tb_extras")
+@Table(name = "tb_bar_products")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-public class Extras {
+public class Product {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    private Integer sodaQuantity;
-    private Integer waterQuantity;
-    private Integer coffeeQuantity;
+    @Column(nullable = false, unique = true, length = 100)
+    private String productName;
 
     @Column(nullable = false, precision = 10, scale = 2)
-    private BigDecimal totalExtraPrice;
+    private BigDecimal price;
+
+    @Column(nullable = false)
+    private Integer stockQuantity;
 }

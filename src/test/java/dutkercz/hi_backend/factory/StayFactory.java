@@ -20,7 +20,7 @@ public class StayFactory {
         var checkOut = ConstantsFactory.CHECKOUT;
        return new Stay(null, client, room , dailyPrice ,paidPrice, totalPrice,
                        isPaid, 1, dailyRates, StayStatus.CURRENT,
-                       checkIn, checkOut, new ArrayList<>(), new ArrayList<>());
+                       checkIn, checkOut, new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
     }
 
     public static StayRequestDto createStayRequest(Long clientId){

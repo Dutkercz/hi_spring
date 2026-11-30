@@ -50,6 +50,10 @@ public class Stay {
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "stay")
     private List<StayGuest> stayGuests = new ArrayList<>();
 
+    @OneToMany(mappedBy = "stay", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id ASC")
+    private List<StayConsumption> consumptions = new ArrayList<>();
+
     public void addStayGuest(StayGuest stayGuest) {
         stayGuests.add(stayGuest);
         stayGuest.setStay(this);
@@ -63,5 +67,23 @@ public class Stay {
     public void addPayment(Payment payment) {
         payments.add(payment);
         payment.setStay(this);
+    }
+
+    public void addConsumption(StayConsumption stayConsumption) {
+        consumptions.add(stayConsumption);
+        stayConsumption.setStay(this);
+    }
+
+    public BigDecimal getTotalConsumption() {
+        return consumptions.stream().map(StayConsumption::getTotalPrice)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    public BigDecimal getRemainingPrice() {
+        return totalPrice.subtract(paidPrice);
+    }
+
+    public void refreshPaidStatus() {
+        isPaid = getRemainingPrice().signum() == 0;
     }
 }

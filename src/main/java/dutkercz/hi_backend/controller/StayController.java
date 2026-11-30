@@ -1,12 +1,11 @@
 package dutkercz.hi_backend.controller;
 
 import dutkercz.hi_backend.dto.room.MonthlyOccupationDto;
-import dutkercz.hi_backend.dto.stay.RefundDto;
-import dutkercz.hi_backend.dto.stay.StayPayment;
-import dutkercz.hi_backend.dto.stay.StayRequestDto;
-import dutkercz.hi_backend.dto.stay.StayResponseDto;
+import dutkercz.hi_backend.dto.stay.*;
 import dutkercz.hi_backend.service.StayService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -28,8 +27,13 @@ public class StayController {
     public ResponseEntity<StayResponseDto> newStay(@RequestBody @Valid StayRequestDto requestDto,
                                                    UriComponentsBuilder builder) {
         StayResponseDto responseDto = stayService.newStay(requestDto);
-        URI uri = builder.path("/api/stays/{id}").buildAndExpand(responseDto.id()).toUri();
+        URI uri = builder.path("/api/v1/stays/{id}").buildAndExpand(responseDto.id()).toUri();
         return ResponseEntity.created(uri).body(responseDto);
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<StayResponseDto> getStay(@PathVariable Long id) {
+        return ResponseEntity.ok(stayService.getStay(id));
     }
 
     @PutMapping("/add-daily/{id}")
@@ -63,5 +67,11 @@ public class StayController {
     @PatchMapping("/refund/{id}")
     public ResponseEntity<StayResponseDto> refundStayAmount(@PathVariable Long id, @RequestBody RefundDto refundDto){
         return ResponseEntity.ok(stayService.refundStayAmount(id, refundDto));
+    }
+
+    @PostMapping("/{id}/add-consumption")
+    public ResponseEntity<StayResponseDto> addConsumption(@PathVariable Long id,
+            @RequestBody @NotEmpty List<@NotNull @Valid StayConsumptionRequest> request) {
+        return ResponseEntity.ok(stayService.addConsumption(id, request));
     }
 }

@@ -1,12 +1,9 @@
 package dutkercz.hi_backend.mapper;
 
-import dutkercz.hi_backend.dto.stay.StayPayment;
+import dutkercz.hi_backend.dto.stay.StayConsumptionResponseDto;
 import dutkercz.hi_backend.dto.stay.StayRequestDto;
 import dutkercz.hi_backend.dto.stay.StayResponseDto;
-import dutkercz.hi_backend.model.Client;
-import dutkercz.hi_backend.model.Payment;
-import dutkercz.hi_backend.model.Room;
-import dutkercz.hi_backend.model.Stay;
+import dutkercz.hi_backend.model.*;
 import dutkercz.hi_backend.model.enums.StayStatus;
 import org.mapstruct.AfterMapping;
 import org.mapstruct.Mapper;
@@ -21,8 +18,12 @@ public interface StayMapper {
 
     @Mapping(target = "client", source = "client")
     @Mapping(target = "room", source = "room")
-    @Mapping(target = "remainingPrice", expression = "java(stay.getTotalPrice().subtract(stay.getPaidPrice()))")
     StayResponseDto toResponse(Stay stay);
+
+    @Mapping(target = "productId", source = "product.id")
+    @Mapping(target = "productName", source = "product.productName")
+    @Mapping(target = "paymentMethod", source = "payment.method")
+    StayConsumptionResponseDto toConsumptionResponse(StayConsumption consumption);
 
     StayResponseDto.ClientSummaryResponse toClientSummary(Client client);
 
@@ -37,6 +38,8 @@ public interface StayMapper {
     @Mapping(target = "checkOut", source = "checkout")
     @Mapping(target = "paidPrice", ignore = true)
     @Mapping(target = "stayGuests", ignore = true)
+    @Mapping(target = "payments", ignore = true)
+    @Mapping(target = "consumptions", ignore = true)
     @Mapping(target = "dailyPrice", source = "dailyPrice")
     Stay toEntity(StayRequestDto request, Client client, Room room, LocalDateTime checkin,
             LocalDateTime checkout, BigDecimal dailyPrice, BigDecimal totalPrice,
@@ -53,5 +56,4 @@ public interface StayMapper {
         }
     }
 
-    Payment toPaymentEntity(StayPayment stayPayment);
 }
