@@ -1,6 +1,5 @@
 package dutkercz.hi_backend.configuration;
 
-import dutkercz.hi_backend.exceptions.ResourceNotFoundException;
 import dutkercz.hi_backend.repository.UserRepository;
 import dutkercz.hi_backend.service.JwtService;
 import io.jsonwebtoken.JwtException;
@@ -38,17 +37,17 @@ public class JwtFilter extends OncePerRequestFilter {
 
         try {
             String token = header.substring(7);
-            String emailSubject = jwtService.getSubject(token);
+            var claims = jwtService.getAccessClaims(token);
+            if (SecurityContextHolder.getContext().getAuthentication() == null) {
+                var userId = claims.get("userId", Long.class);
+                if (userId == null) {
+                    throw new JwtException("O token de acesso é inválido");
+                }
+                var user = userRepository.findById(userId)
+                        .filter(account -> account.isEnabled() && account.getEmail().equals(claims.getSubject()))
+                        .orElseThrow(() -> new JwtException("O token de acesso é inválido"));
 
-            if (emailSubject != null &&
-                SecurityContextHolder.getContext().getAuthentication() == null) {
-
-                var user = userRepository.findByEmail(emailSubject)
-                                         .orElseThrow(() ->
-                                                              new ResourceNotFoundException("Usuário não encontrado"));
-
-                var authUser = new UsernamePasswordAuthenticationToken(user.getUsername(), null, user.getAuthorities()
-                );
+                var authUser = new UsernamePasswordAuthenticationToken(user.getUsername(), null, user.getAuthorities());
 
                 SecurityContextHolder.getContext().setAuthentication(authUser);
             }

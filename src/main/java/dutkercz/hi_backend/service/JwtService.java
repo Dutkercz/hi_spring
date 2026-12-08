@@ -1,7 +1,6 @@
 package dutkercz.hi_backend.service;
 
 import dutkercz.hi_backend.dto.LoginResponse;
-import dutkercz.hi_backend.exceptions.ResourceNotFoundException;
 import dutkercz.hi_backend.model.User;
 import dutkercz.hi_backend.repository.UserRepository;
 import dutkercz.hi_backend.service.utils.Hasher;
@@ -36,10 +35,12 @@ public class JwtService {
                                     HttpServletResponse response) throws NoSuchAlgorithmException {
         String receivedHashedToken = Hasher.generateHash(receivedRefresh);
         var claims = validateRefreshToken(receivedRefresh);
-        var user = (User) userRepository.findByEmail(claims.getSubject()).orElseThrow(() ->
-                new ResourceNotFoundException("Usuário não encontrado"));
+        var user = userRepository.findByEmail(claims.getSubject()).filter(User::isEnabled).orElseThrow(() ->
+                new JwtException("O token de renovação da sessão é inválido"));
 
-        if(!receivedHashedToken.equals(user.getRefreshToken())){
+        var tokenUserId = claims.get("userId", Long.class);
+        if ((tokenUserId != null && !tokenUserId.equals(user.getId()))
+                || !receivedHashedToken.equals(user.getRefreshToken())) {
             throw new JwtException("O token de renovação da sessão é inválido");
         }
         var newRefreshToken = generateRefreshToken(user);
@@ -56,6 +57,7 @@ public class JwtService {
                 .issuedAt(issuedAt)
                 .expiration(Date.from(issuedAt.toInstant().plus(REFRESH_TOKEN_VALIDITY)))
                 .claim("type", "refresh")
+                .claim("userId", user.getId())
                 .subject(user.getEmail())
                 .signWith(getSingKey())
                 .compact();
@@ -83,6 +85,7 @@ public class JwtService {
                    .issuedAt(new Date())
                    .expiration(new Date(System.currentTimeMillis() + 60000))
                    .claim("type", "access")
+                   .claim("userId", user.getId())
                    .subject(user.getEmail())
                    .signWith(getSingKey())
                    .compact();
@@ -92,7 +95,7 @@ public class JwtService {
     }
     //::::::::::::::::::
 
-    public String getSubject(String token) {
+    public Claims getAccessClaims(String token) {
         try {
             var claims = Jwts.parser()
                              .verifyWith(getSingKey())
@@ -102,7 +105,7 @@ public class JwtService {
             if(!"access".equals(claims.get("type"))){
                 throw new JwtException("O token de acesso é inválido");
             }
-            return claims.getSubject();
+            return claims;
         } catch (JwtException e) {
             throw new JwtException("Não foi possível validar o token de acesso");
         }
