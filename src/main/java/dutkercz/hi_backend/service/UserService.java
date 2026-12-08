@@ -47,6 +47,7 @@ import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -68,7 +69,16 @@ public class UserService implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        return userRepository.findByEmail(username.toLowerCase())
+        return findUserByEmail(username)
+                .orElseThrow(() -> new UsernameNotFoundException("Usuário não encontrado"));
+    }
+
+    private Optional<User> findUserByEmail(String email) {
+        return userRepository.findByEmail(email.toLowerCase());
+    }
+
+    private User requireUserByEmail(String email) {
+        return findUserByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("E-mail ou senha inválidos"));
     }
 
@@ -195,13 +205,13 @@ public class UserService implements UserDetailsService {
     }
 
     public UserResponseDto getUser(String username) {
-        var user =(User) loadUserByUsername(username);
+        var user = requireUserByEmail(username);
         return new UserResponseDto(user);
     }
 
     @Transactional
     public void addUserPhoto(String username, MultipartFile image) {
-        var user = (User) loadUserByUsername(username);
+        var user = requireUserByEmail(username);
         try {
             if (Files.notExists(dirPath)) {
                 Files.createDirectories(dirPath);
@@ -227,7 +237,7 @@ public class UserService implements UserDetailsService {
     }
 
     public Path loadUserImg(String username) {
-        return userImagePath((User) loadUserByUsername(username));
+        return userImagePath(requireUserByEmail(username));
     }
 
     public Path loadTeamMemberPhoto(Long id) {

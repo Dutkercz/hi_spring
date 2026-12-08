@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -80,5 +81,12 @@ public class GlobalExceptionHandler {
              .body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS,
     "Muitas tentativas de recuperação de senha. Tente novamente em "
             + e.getWaitForRefillSeconds() + " minutos."));
+    }
+
+
+    @ExceptionHandler(BadCredentialsException.class)
+    public ResponseEntity<ProblemDetail> handleBadCredentials() {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
+            ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,"E-mail ou senha inválidos"));
     }
 }
