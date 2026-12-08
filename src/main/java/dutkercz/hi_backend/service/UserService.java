@@ -68,8 +68,7 @@ public class UserService implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        return userRepository.findByEmail(username)
-                .or(() -> userRepository.findByEmail(username.toLowerCase(Locale.ROOT)))
+        return userRepository.findByEmail(username.toLowerCase())
                 .orElseThrow(() -> new ResourceNotFoundException("E-mail ou senha inválidos"));
     }
 
@@ -104,7 +103,7 @@ public class UserService implements UserDetailsService {
 
     @Transactional
     public UserResponseDto registerUser(@Valid UserRequestDto requestDto) {
-        var email = requestDto.email().strip().toLowerCase(Locale.ROOT);
+        var email = requestDto.email().strip().toLowerCase();
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new ResourceExistsException("Este e-mail já está cadastrado");
         }

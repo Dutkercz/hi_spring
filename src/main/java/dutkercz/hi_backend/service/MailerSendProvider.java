@@ -68,7 +68,7 @@ public class MailerSendProvider implements MailSender {
         email.addPersonalization(recipient,"first_name",firstName);
         String recoveryUrl = RECOVERY_BASE_URL + otpCode;
         email.addPersonalization(recipient, "reset_link", recoveryUrl);
-        email.setSubject("Recuperação de senha");;
+        email.setSubject("Recuperação de senha");
     }
 
 }
