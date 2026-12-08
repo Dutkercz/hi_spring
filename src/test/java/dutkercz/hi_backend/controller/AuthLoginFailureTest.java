@@ -1,5 +1,6 @@
 package dutkercz.hi_backend.controller;
 
+import dutkercz.hi_backend.exceptions.GlobalExceptionHandler;
 import dutkercz.hi_backend.factory.UserFactory;
 import dutkercz.hi_backend.repository.UserRepository;
 import dutkercz.hi_backend.service.JwtService;
@@ -35,7 +36,9 @@ class AuthLoginFailureTest {
         var authenticationProvider = new DaoAuthenticationProvider(userService);
         authenticationProvider.setPasswordEncoder(encoder);
         var controller = new AuthController(mock(JwtService.class), new ProviderManager(authenticationProvider));
-        var mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+        var mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
 
         mockMvc.perform(post("/api/v1/auth")
                         .contentType(MediaType.APPLICATION_JSON)
